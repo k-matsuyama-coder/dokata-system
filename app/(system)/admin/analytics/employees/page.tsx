@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import BackButton from "@/app/components/BackButton";
 import { hasRole } from "@/app/types/auth";
+import { fetchOperatorCounts } from "@/lib/operatorCounts";
 
 type SummaryRow = {
   name: string;
@@ -15,6 +16,7 @@ type SummaryRow = {
   nightOvertime: number;
   totalOvertime: number;
   driveCount: number;
+  operatorCount: number;
 };
 
 const formatHours = (value: number): string => {
@@ -72,19 +74,29 @@ export default function EmployeesAnalyticsPage() {
           return;
         }
 
-        const { data, error } = await supabase
-        .rpc("employee_monthly_summary_v1", {
-          p_organization_id: context.organizationId,
-          p_month: `${yearMonth}-01`,
-        })
-        .abortSignal(controller.signal);
+        const [summaryResult, operatorCounts] = await Promise.all([
+          supabase
+            .rpc("employee_monthly_summary_v1", {
+              p_organization_id: context.organizationId,
+              p_month: `${yearMonth}-01`,
+            })
+            .abortSignal(controller.signal),
+
+          fetchOperatorCounts(
+            context.organizationId,
+            yearMonth,
+            controller.signal
+          ),
+        ]);
+
+        const { data, error } = summaryResult;
 
       if (error) throw error;
       if (!active || controller.signal.aborted) return;
 
       const result = data as {
         month: string;
-        rows: SummaryRow[];
+        rows: Omit<SummaryRow, "operatorCount">[];
       } | null;
 
       if (
@@ -118,7 +130,12 @@ export default function EmployeesAnalyticsPage() {
         }
       }
 
-      setRows(result.rows);
+      setRows(
+        result.rows.map((row) => ({
+          ...row,
+          operatorCount: operatorCounts.get(row.name.trim()) ?? 0,
+        }))
+      );
       } catch (error) {
         if (active) {
           alert(
@@ -239,6 +256,7 @@ export default function EmployeesAnalyticsPage() {
 <th style={th}>夜残業</th>
 <th style={th}>残業合計</th>
                 <th style={th}>運転回数</th>
+                <th style={th}>オペレーター回数</th>
                 <th style={th}>詳細</th>
               </tr>
             </thead>
@@ -255,6 +273,7 @@ export default function EmployeesAnalyticsPage() {
 <td style={td}>{formatHours(row.nightOvertime)}</td>
 <td style={td}>{formatHours(row.totalOvertime)}</td>
                   <td style={td}>{row.driveCount}</td>
+                  <td style={td}>{row.operatorCount}</td>
                   <td style={td}>
                     <a
                       href={`/admin/analytics/personal?name=${encodeURIComponent(
@@ -273,7 +292,7 @@ export default function EmployeesAnalyticsPage() {
 
               {summaryRows.length === 0 && (
                 <tr>
-                  <td style={td} colSpan={10}>
+                  <td style={td} colSpan={11}>
                     データがありません。
                   </td>
                 </tr>

@@ -10,6 +10,7 @@ import { hasRole } from "@/app/types/auth";
 import ExpenseMenuLink from "@/app/components/ExpenseMenuLink";
 import { useAppRefresh } from "@/app/hooks/useAppRefresh";
 import { withTimeout } from "@/lib/withTimeout";
+import { fetchOperatorCounts } from "@/lib/operatorCounts";
 
 type ReportRow = {
   id: string;
@@ -79,6 +80,7 @@ const [nightCount, setNightCount] = useState(0);
 const [dayOvertime, setDayOvertime] = useState(0);
 const [nightOvertime, setNightOvertime] = useState(0);
 const [totalVehicleCount, setTotalVehicleCount] = useState(0);
+const [operatorCount, setOperatorCount] = useState(0);
 const [licenseName, setLicenseName] = useState("");
 const [licenseExpiryDate, setLicenseExpiryDate] = useState("");
 const [licenseStatus, setLicenseStatus] = useState<"expired" | "warning" | "ok" | "">("");
@@ -509,28 +511,39 @@ void (async () => {
   try {
     const today = new Date();
 
-    const monthlyResult = await runTimedQuery(
+    const [monthlyResult, operatorCounts] = await runTimedQuery(
       (signal) =>
-        fetchAllRows((pageFrom, pageTo) => supabase
-          .from("report_members")
-          .select(`
-            overtime,
-            is_driver,
-            report_id,
-            daily_reports!inner (
-              id,
-              report_date,
-              site_name,
-              shift_type
-            )
-          `)
-          .eq("organization_id", currentOrganizationId)
-          .eq("employee_name", employee.name)
-          .eq("daily_reports.is_checked", true)
-          .gte("daily_reports.report_date", monthStart)
-          .lte("daily_reports.report_date", todayString)
-          .abortSignal(signal)
-.order("id", { ascending: true }).range(pageFrom, pageTo)),
+        Promise.all([
+          fetchAllRows((pageFrom, pageTo) =>
+            supabase
+              .from("report_members")
+              .select(`
+                overtime,
+                is_driver,
+                report_id,
+                daily_reports!inner (
+                  id,
+                  report_date,
+                  site_name,
+                  shift_type
+                )
+              `)
+              .eq("organization_id", currentOrganizationId)
+              .eq("employee_name", employee.name)
+              .eq("daily_reports.is_checked", true)
+              .gte("daily_reports.report_date", monthStart)
+              .lte("daily_reports.report_date", todayString)
+              .abortSignal(signal)
+              .order("id", { ascending: true })
+              .range(pageFrom, pageTo)
+          ),
+          fetchOperatorCounts(
+            currentOrganizationId,
+            todayString.slice(0, 7),
+            signal,
+            todayString
+          ),
+        ]),
       "個人集計の取得に時間がかかっています。"
     );
 
@@ -616,6 +629,7 @@ const driverReportIds = new Set(
 );
 
 setTotalVehicleCount(driverReportIds.size);
+setOperatorCount(operatorCounts.get(employee.name.trim()) ?? 0);
 
 } catch (error) {
   if (active) {
@@ -849,7 +863,7 @@ const totalOvertimeSum = dayOvertime + nightOvertime;
       <div
   style={{
     display: "grid",
-    gridTemplateColumns: "repeat(3, 1fr)",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
     gap: 12,
     marginBottom: 20,
   }}
@@ -921,6 +935,34 @@ const totalOvertimeSum = dayOvertime + nightOvertime;
       ? "取得失敗"
       : `${totalVehicleCount}回`}
 </p>
+  </div>
+
+  <div
+    style={{
+      backgroundColor: "#fff",
+      borderRadius: 16,
+      padding: 16,
+      border: "1px solid #e5e5e5",
+      boxShadow: "0 4px 12px rgba(0,0,0,0.04)",
+    }}
+  >
+    <p style={{ margin: 0, fontSize: 14, color: "#666" }}>
+      今月のオペレーター回数
+    </p>
+
+    <p
+      style={{
+        margin: "8px 0 0 0",
+        fontWeight: 800,
+        fontSize: 24,
+      }}
+    >
+      {workSummaryLoading
+        ? "取得中..."
+        : workSummaryError
+          ? "取得失敗"
+          : `${operatorCount}回`}
+    </p>
   </div>
 </div>
   
