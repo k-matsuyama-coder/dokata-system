@@ -59,6 +59,91 @@ type MonthDayStatus = {
   status: "green" | "red" | "gray";
 };
 
+type AssignmentDefinition = {
+  id: string;
+  site_name: string | null;
+  contractor_name: string | null;
+  shift_type: string | null;
+};
+
+function getDailyReportStatus(
+  targetDate: string,
+  reports: Report[],
+  members: AssignmentMember[],
+  assignments: AssignmentDefinition[]
+) {
+  const siteKey = (item: {
+    site_name: string | null;
+    contractor_name: string | null;
+    shift_type: string | null;
+  }) =>
+    JSON.stringify([
+      (item.site_name ?? "").trim(),
+      (item.contractor_name ?? "").trim(),
+      item.shift_type ?? "day",
+    ]);
+
+  const assignmentById = new Map(
+    assignments.map((assignment) => [assignment.id, assignment])
+  );
+
+  const scheduledKeys = new Set<string>();
+
+  for (const member of members) {
+    if (member.work_date !== targetDate) continue;
+
+    const assignment = assignmentById.get(member.assignment_id);
+
+    scheduledKeys.add(
+      assignment?.site_name?.trim()
+        ? siteKey(assignment)
+        : `unknown:${member.assignment_id}`
+    );
+  }
+
+  const dailyReports = reports.filter(
+    (report) => report.report_date === targetDate
+  );
+
+  const reportsBySite = new Map<string, Report[]>();
+
+  for (const report of dailyReports) {
+    if (!report.site_name?.trim()) continue;
+
+    const key = siteKey(report);
+    const group = reportsBySite.get(key) ?? [];
+
+    group.push(report);
+    reportsBySite.set(key, group);
+  }
+
+  let checkedSites = 0;
+
+  for (const key of scheduledKeys) {
+    const group = reportsBySite.get(key);
+
+    if (
+      group?.length &&
+      group.every((report) => report.is_checked === true)
+    ) {
+      checkedSites += 1;
+    }
+  }
+
+  const totalSites = scheduledKeys.size;
+
+  const canPrint =
+    totalSites > 0 &&
+    checkedSites === totalSites &&
+    dailyReports.length > 0 &&
+    dailyReports.every((report) => report.is_checked === true);
+
+  const status: "green" | "red" | "gray" =
+    totalSites === 0 ? "gray" : canPrint ? "green" : "red";
+
+  return { totalSites, checkedSites, canPrint, status };
+}
+
 function formatLocalDate(d: Date): string {
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, "0");
@@ -79,23 +164,19 @@ export default function DailyReportAdminPage() {
   
   const [assignmentMembers, setAssignmentMembers] = useState<AssignmentMember[]>([]);
 
-  const scheduledSiteCount = new Set(
-    assignmentMembers
-      .filter((member) => member.work_date === date)
-      .map((member) => member.assignment_id)
-  ).size;
-  
-  const checkedSiteCount = new Set(
-    reports
-      .filter((report) => report.is_checked && report.site_name)
-      .map((report) => report.site_name)
-  ).size;
-  
+  const [assignmentDefinitions, setAssignmentDefinitions] =
+    useState<AssignmentDefinition[]>([]);
+
+  const selectedDayStatus = getDailyReportStatus(
+    date,
+    reports,
+    assignmentMembers,
+    assignmentDefinitions
+  );
+
   const canPrint =
-  scheduledSiteCount > 0 &&
-  checkedSiteCount === scheduledSiteCount &&
-  reports.length > 0 &&
-  reports.every((report) => report.is_checked === true);
+    selectedDayStatus.canPrint &&
+    reports.every((report) => report.report_date === date);
 
   async function fetchReports(currentOrganizationId: string) {
     const firstDay = formatLocalDate(
@@ -151,7 +232,7 @@ export default function DailyReportAdminPage() {
   
 const assignmentsPromise = fetchAllRows((pageFrom, pageTo) => supabase
     .from("assignments")
-    .select("site_name, contractor_name, shift_type, manager_name")
+    .select("id, site_name, contractor_name, shift_type, manager_name")
     .eq("organization_id", currentOrganizationId)
 .order("id", { ascending: true }).range(pageFrom, pageTo));
 
@@ -242,6 +323,7 @@ const assignments = assignmentResult.data;
     );
   
     setAssignmentMembers(memberResult.data ?? []);
+    setAssignmentDefinitions(assignments ?? []);
 }
 
 useEffect(() => {
@@ -316,41 +398,22 @@ useEffect(() => {
     const year = calendarMonth.getFullYear();
     const month = calendarMonth.getMonth();
     const lastDay = new Date(year, month + 1, 0).getDate();
-  
+
     return Array.from({ length: lastDay }, (_, i) => {
       const day = i + 1;
-  
-      const dateString = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  
-      const dayMembers = assignmentMembers.filter(
-        (m) => m.work_date === dateString
-      );
-      
-      const totalSites = new Set(
-        dayMembers.map((m) => m.assignment_id)
-      ).size;
-  
-      const checkedSites = new Set(
-        monthReports
-          .filter(
-            (report) =>
-              report.report_date === dateString &&
-              report.is_checked &&
-              report.site_name
-          )
-          .map((report) => report.site_name)
-      ).size;
-  
-      let status: "green" | "red" | "gray" = "gray";
-  
-      if (totalSites === 0) {
-        status = "gray";
-      } else if (checkedSites === totalSites) {
-        status = "green";
-      } else {
-        status = "red";
-      }
-  
+
+      const dateString =
+        `${year}-${String(month + 1).padStart(2, "0")}` +
+        `-${String(day).padStart(2, "0")}`;
+
+      const { totalSites, checkedSites, status } =
+        getDailyReportStatus(
+          dateString,
+          monthReports,
+          assignmentMembers,
+          assignmentDefinitions
+        );
+
       return {
         day,
         dateString,
@@ -359,7 +422,12 @@ useEffect(() => {
         status,
       };
     });
-  }, [calendarMonth, assignmentMembers, monthReports]);
+  }, [
+    calendarMonth,
+    assignmentMembers,
+    monthReports,
+    assignmentDefinitions,
+  ]);
   
   const firstDay = new Date(
     calendarMonth.getFullYear(),
