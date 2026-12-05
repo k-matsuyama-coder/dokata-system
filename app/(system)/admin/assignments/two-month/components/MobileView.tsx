@@ -1,7 +1,7 @@
 // app/(system)/admin/assignments/two-month/components/MobileView.tsx
 "use client";
 
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Assignment } from "../types";
 import { getJapanDate } from "@/lib/japanDate";
 import AssignmentEvents from "@/app/components/AssignmentEvents";
@@ -173,39 +173,47 @@ export default function MobileView({
   }, [days, groupedAssignments, getPlannedCount]);
 
   const scrollContainersRef = useRef<Set<HTMLDivElement>>(new Set());
-const isSyncingScrollRef = useRef(false);
-const registerScrollContainer = useCallback(
-  (element: HTMLDivElement | null) => {
+  const scrollLeftRef = useRef(0);
+  const [visibleDate, setVisibleDate] = useState("");
+  const today = getJapanDate();
+  const selectedDate = days.includes(visibleDate) ? visibleDate : days[0] ?? "";
+
+  const registerScrollContainer = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
+    const containers = scrollContainersRef.current;
+    containers.add(element);
+    element.scrollLeft = scrollLeftRef.current;
+    return () => { containers.delete(element); };
+  }, []);
 
-    scrollContainersRef.current.add(element);
-  },
-  []
-);
-
-const handleSynchronizedScroll = useCallback(
-  (event: React.UIEvent<HTMLDivElement>) => {
-    if (isSyncingScrollRef.current) return;
-
-    const source = event.currentTarget;
-    const nextScrollLeft = source.scrollLeft;
-
-    isSyncingScrollRef.current = true;
-
-    scrollContainersRef.current.forEach((container) => {
-      if (container === source) return;
-
-      container.scrollLeft = nextScrollLeft;
+  const synchronizePosition = useCallback((left: number) => {
+    scrollLeftRef.current = left;
+    scrollContainersRef.current.forEach(container => {
+      if (Math.abs(container.scrollLeft - left) > 0.5) container.scrollLeft = left;
     });
+    const index = Math.max(0, Math.min(days.length - 1, Math.floor(left / 58)));
+    setVisibleDate(days[index] ?? "");
+  }, [days]);
 
-    requestAnimationFrame(() => {
-      isSyncingScrollRef.current = false;
-    });
-  },
-  []
-);
+  const handleSynchronizedScroll = useCallback((event: React.UIEvent<HTMLDivElement>) => {
+    const left = event.currentTarget.scrollLeft;
+    if (Math.abs(left - scrollLeftRef.current) <= 0.5) return;
+    synchronizePosition(left);
+  }, [synchronizePosition]);
 
-const today = getJapanDate();
+  const goToDate = useCallback((date: string) => {
+    const index = days.indexOf(date);
+    if (index < 0) return;
+    const firstContainer = scrollContainersRef.current.values().next().value;
+    const maxLeft = firstContainer ? Math.max(0, firstContainer.scrollWidth - firstContainer.clientWidth) : index * 58;
+    synchronizePosition(Math.min(index * 58, maxLeft));
+    setVisibleDate(date);
+  }, [days, synchronizePosition]);
+
+  useEffect(() => {
+    goToDate(days.includes(today) ? today : days[0] ?? "");
+  }, [days, today, goToDate]);
+
 
   if (days.length === 0) {
     return (
@@ -227,6 +235,19 @@ const today = getJapanDate();
 
   return (
     <div style={pageWrapStyle}>
+            <section aria-label="日付の移動" style={{ position: "sticky", top: 0, zIndex: 40, padding: 10, border: "1px solid #dbe2ea", borderRadius: 12, background: "#fff", boxShadow: "0 4px 12px rgba(15,23,42,.06)" }}>
+        <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+          <button type="button" style={dateNavigationButtonStyle} onClick={() => goToDate(days[0])}>{firstMonthKey ? formatMonthLabel(firstMonthKey) : "1ヶ月目"}の先頭</button>
+          <button type="button" style={dateNavigationButtonStyle} disabled={!secondMonthKey} onClick={() => goToDate(days.find(date => getMonthKey(date) === secondMonthKey) ?? "")}>{secondMonthKey ? formatMonthLabel(secondMonthKey) : "2ヶ月目"}の先頭</button>
+          <button type="button" style={{ ...dateNavigationButtonStyle, background: "#eff6ff", color: "#1d4ed8" }} disabled={!days.includes(today)} onClick={() => goToDate(today)}>今日</button>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <button type="button" style={dateNavigationButtonStyle} disabled={days.indexOf(selectedDate) <= 0} onClick={() => goToDate(days[Math.max(0, days.indexOf(selectedDate) - 7)])}>前の7日</button>
+          <input type="date" aria-label="移動する日付" value={selectedDate} min={days[0]} max={days[days.length - 1]} onChange={event => goToDate(event.target.value)} style={{ width: 0, minWidth: 0, flex: "1 1 auto", height: 40, boxSizing: "border-box", border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 8px", fontSize: 16, color: "#111827", background: "#fff" }} />
+          <button type="button" style={dateNavigationButtonStyle} disabled={days.indexOf(selectedDate) >= days.length - 1} onClick={() => goToDate(days[Math.min(days.length - 1, days.indexOf(selectedDate) + 7)])}>次の7日</button>
+        </div>
+      </section>
+
       <section style={summaryCardStyle}>
         <div style={summaryTitleStyle}>全現場合計</div>
 
@@ -347,7 +368,13 @@ const today = getJapanDate();
   </div>
 </section>
 
-<AssignmentEvents days={days} layout="cards" />
+<AssignmentEvents
+  days={days}
+  layout="cards"
+  dayWidth={54}
+  scrollContainerRef={registerScrollContainer}
+  onScroll={handleSynchronizedScroll}
+/>
 
       <div style={scrollHintStyle}>左右にスクロールして2か月分を確認できます</div>
 
@@ -535,17 +562,30 @@ inputMode="numeric"
   );
 }
 
+const dateNavigationButtonStyle: React.CSSProperties = {
+  flex: "1 1 auto",
+  padding: "7px 8px",
+  minHeight: 36,
+  whiteSpace: "nowrap",
+  border: "1px solid #dbe2ea",
+  borderRadius: 8,
+  background: "#f8fafc",
+  color: "#334155",
+  fontSize: 11,
+  fontWeight: 700,
+  cursor: "pointer",
+};
+
 const pageWrapStyle: React.CSSProperties = {
   display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
   gap: 14,
   width: "100%",
+  maxWidth: "100%",
   minWidth: 0,
 };
 
 const summaryCardStyle: React.CSSProperties = {
-  position: "sticky",
-  top: 0,
-  zIndex: 30,
   padding: 12,
   border: "1px solid #dbe2ea",
   borderRadius: 14,
@@ -630,13 +670,13 @@ const scrollHintStyle: React.CSSProperties = {
 
 const groupSectionStyle: React.CSSProperties = {
   display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
   gap: 8,
+  maxWidth: "100%",
+  minWidth: 0,
 };
 
 const groupHeaderStyle: React.CSSProperties = {
-  position: "sticky",
-  top: 98,
-  zIndex: 20,
   padding: "9px 10px",
   border: "1px solid rgba(0,0,0,0.08)",
   borderRadius: 10,
@@ -647,7 +687,10 @@ const groupHeaderStyle: React.CSSProperties = {
 
 const groupRowsStyle: React.CSSProperties = {
   display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
   gap: 10,
+  maxWidth: "100%",
+  minWidth: 0,
 };
 
 const siteCardStyle: React.CSSProperties = {
@@ -727,6 +770,7 @@ const siteTotalUnitStyle: React.CSSProperties = {
 
 const dateScrollOuterStyle: React.CSSProperties = {
   width: "100%",
+  minWidth: 0,
   overflowX: "auto",
   overflowY: "hidden",
   WebkitOverflowScrolling: "touch",
@@ -771,7 +815,7 @@ const countInputStyle: React.CSSProperties = {
   backgroundColor: "#ffffff",
   color: "#111827",
   textAlign: "center",
-  fontSize: 14,
+  fontSize: 16,
   fontWeight: 900,
   boxSizing: "border-box",
 };

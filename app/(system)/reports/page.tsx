@@ -3,7 +3,10 @@
 import { fetchAllRows } from "@/lib/fetchAllRows";
 
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import ReportSearchModal from "./ReportSearchModal";
+import styles from "./ReportList.module.css";
+import { EMPTY_REPORT_SEARCH, hasReportSearch, matchesReportSearch, type ReportSearchFilters } from "@/lib/reportSearch";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import ReportSummaryCard from "@/app/components/ReportSummaryCard";
@@ -13,6 +16,12 @@ import { withTimeout } from "@/lib/withTimeout";
 
 type Report = {
   id: string;
+  organization_id: string;
+  contractor_name: string | null;
+  operator_name: string | null;
+  heavy_equipment: string | null;
+  overtime_minutes: number | null;
+  member_details: unknown;
   report_date: string;
   worker_name: string;
   site_name: string;
@@ -37,6 +46,10 @@ type Report = {
 
 export default function ReportsPage() {
   const [reports, setReports] = useState<Report[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filters, setFilters] = useState<ReportSearchFilters>({ ...EMPTY_REPORT_SEARCH });
+  const filteredReports = useMemo(() => reports.filter(report => matchesReportSearch(report, filters)), [reports, filters]);
+  const searching = hasReportSearch(filters);
 const [loading, setLoading] = useState(true);
 const [loadError, setLoadError] = useState("");
 const [retryCount, setRetryCount] = useState(0);
@@ -106,7 +119,7 @@ useEffect(() => {
     const { data, error } = await fetchAllRows((pageFrom, pageTo) => supabase
       .from("daily_reports")
       .select(
-        "id, report_date, worker_name, site_name, shift_type, start_time, end_time, worker_count, vehicle_count, driver_name, note, expressway_main, expressway_secondary, expressway_subcontract, parking_main, parking_secondary, parking_subcontract, fuel_gasoline, fuel_diesel, work_description, members"
+        "id, organization_id, contractor_name, operator_name, heavy_equipment, overtime_minutes, member_details, report_date, worker_name, site_name, shift_type, start_time, end_time, worker_count, vehicle_count, driver_name, note, expressway_main, expressway_secondary, expressway_subcontract, parking_main, parking_secondary, parking_subcontract, fuel_gasoline, fuel_diesel, work_description, members"
       )
       .eq("organization_id", organizationId)
       .eq("worker_name", employee.name)
@@ -157,96 +170,56 @@ useEffect(() => {
 }, [refreshVersion, retryCount]);
 
   return (
-    <div style={{ padding: 40 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: 16,
-          gap: 12,
-          flexWrap: "wrap",
-        }}
-      >
-        <h1 style={{ margin: 0 }}>日報一覧</h1>
-
-        <Link
-  href="/reports/new"
-          style={{
-            textDecoration: "none",
-            backgroundColor: "#111",
-            color: "#fff",
-            padding: "10px 14px",
-            borderRadius: 8,
-            fontSize: 14,
-            fontWeight: 600,
-          }}
-        >
-          ＋ 日報を新規登録
-          </Link>
+    <div className={styles.page}>
+      <div className={styles.toolbar}>
+        <h1>日報一覧</h1>
+        <div className={styles.actions}>
+          <button type="button" className={styles.searchButton} onClick={() => setSearchOpen(true)}>日報を検索</button>
+          <Link href="/reports/new" className={styles.newButton}>＋ 日報を新規登録</Link>
+        </div>
       </div>
 
-      {loadError && (
-  <div
-    role="alert"
-    style={{
-      padding: 12,
-      marginBottom: 16,
-      backgroundColor: "#fff3cd",
-      borderRadius: 8,
-    }}
-  >
-    <p style={{ margin: "0 0 8px" }}>{loadError}</p>
+      {loadError && <div role="alert" style={{ padding: 12, marginBottom: 16, background: "#fff3cd", borderRadius: 8 }}>
+        <p style={{ margin: "0 0 8px" }}>{loadError}</p>
+        <button type="button" disabled={loading} onClick={() => {
+          setLoading(true); setLoadError(""); setRetryCount(count => count + 1);
+        }}>再試行</button>
+      </div>}
+      {loading && <p role="status">{reports.length > 0 ? "一覧を更新しています…" : "取得中…"}</p>}
 
-    <button
-      type="button"
-      disabled={loading}
-      onClick={() => {
-        setLoading(true);
-        setLoadError("");
-        setRetryCount((count) => count + 1);
-      }}
-    >
-      再試行
-    </button>
-  </div>
-)}
+      <div className={styles.resultBar}>
+        {!loading && !loadError && <span role="status">{searching ? `${reports.length}件中 ${filteredReports.length}件を表示` : `${reports.length}件の日報`}</span>}
+        {searching && <div className={styles.conditions}>
+          {filters.keyword && <span className={styles.condition}>キーワード：{filters.keyword}</span>}
+          {filters.from && (
+            <span className={styles.condition}>
+              日付：{filters.from.replaceAll("-", "/")}
+            </span>
+          )}
+          <button type="button" className={styles.resetButton} onClick={() => setFilters({ ...EMPTY_REPORT_SEARCH })}>検索を解除</button>
+        </div>}
+      </div>
 
-{loading && (
-  <p role="status">
-    {reports.length > 0 ? "一覧を更新しています…" : "取得中…"}
-  </p>
-)}
-
-{reports.length === 0 ? (
-  !loading && !loadError ? <p>データがありません</p> : null
-) : (
-        <div>
-          {reports.map((report) => (
-            <div key={report.id} style={{ marginBottom: 12 }}>
-              <ReportSummaryCard report={report} />
-
-              <div style={{ marginTop: 8 }}>
-                <a
-                  href={`/reports/${report.id}/edit`}
-                  style={{
-                    display: "inline-block",
-                    textDecoration: "none",
-                    backgroundColor: "#111",
-                    color: "#fff",
-                    padding: "8px 12px",
-                    borderRadius: 8,
-                    fontSize: 14,
-                    fontWeight: 600,
-                  }}
-                >
-                  編集
-                </a>
-              </div>
-            </div>
-          ))}
+      {filteredReports.length > 0 ? (
+        <div className={styles.grid}>
+          {filteredReports.map(report => <div key={report.id} className={styles.item}>
+            <ReportSummaryCard report={report} />
+          </div>)}
         </div>
-      )}
+      ) : !loading && !loadError ? (
+        <div className={styles.empty}>
+          <p>{searching ? "条件に合う日報が見つかりませんでした。" : "日報はまだ登録されていません。"}</p>
+          {searching && <button type="button" className={styles.resetButton} onClick={() => setSearchOpen(true)}>検索条件を変更</button>}
+        </div>
+      ) : null}
+
+      {searchOpen && <ReportSearchModal
+        filters={filters}
+        reports={reports}
+        loading={loading}
+        onClose={() => setSearchOpen(false)}
+        onApply={next => { setFilters(next); setSearchOpen(false); }}
+      />}
     </div>
   );
 }

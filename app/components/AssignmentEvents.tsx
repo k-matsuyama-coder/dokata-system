@@ -12,6 +12,9 @@ type Props = {
   layout?: "table" | "cards";
   compact?: boolean;
   readOnly?: boolean;
+  scrollContainerRef?: import("react").RefCallback<HTMLDivElement>;
+  onScroll?: import("react").UIEventHandler<HTMLDivElement>;
+  dayWidth?: number;
 };
 
 export default function AssignmentEvents({
@@ -20,6 +23,9 @@ export default function AssignmentEvents({
   layout = "table",
   compact = false,
   readOnly = false,
+  scrollContainerRef,
+  onScroll,
+  dayWidth = 80,
 }: Props) {
   const [organizationId, setOrganizationId] = useState<string | null>(null);
   const refreshVersion = useAppRefresh();
@@ -238,22 +244,30 @@ export default function AssignmentEvents({
       </div>, document.body
     ) : null;
 
-  if (layout === "cards") {
-    return (
-      <section style={{ background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 12, padding: 10 }}>
-        {label}
-        <div style={{ display: "flex", overflowX: "auto", gap: 4, marginTop: 8 }}>
-          {days.map((date) => (
-            <div key={date} style={{ flex: "0 0 80px", border: "1px solid #fde68a", borderRadius: 6 }}>
-              <div style={{ textAlign: "center", fontSize: 12 }}>{date.slice(5).replace("-", "/")}</div>
-              {eventButton(date)}
+    if (layout === "cards") {
+      const synchronized = Boolean(scrollContainerRef);
+      return (
+        <section style={{ minWidth: 0, maxWidth: "100%", overflow: "hidden", background: "#fffbeb", border: "1px solid #fde68a", borderRadius: 12, padding: synchronized ? 0 : 10 }}>
+          <div style={{ padding: synchronized ? "10px 12px" : 0 }}>{label}</div>
+          <div
+            ref={scrollContainerRef}
+            onScroll={onScroll}
+            style={{ width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box", overflowX: "auto", overflowY: "hidden", WebkitOverflowScrolling: "touch", padding: synchronized ? "10px 8px 12px" : "8px 0 0" }}
+          >
+            <div style={{ display: "grid", gridTemplateColumns: `repeat(${days.length}, ${dayWidth}px)`, gap: 4, width: "max-content" }}>
+              {days.map((date) => (
+                <div key={date} style={{ minWidth: 0, boxSizing: "border-box", border: "1px solid #fde68a", borderRadius: 6 }}>
+                  <div style={{ textAlign: "center", fontSize: 10 }}>{date.slice(5).replace("-", "/")}</div>
+                  {eventButton(date)}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-        {editorDialog}
-      </section>
-    );
-  }
+          </div>
+          {editorDialog}
+        </section>
+      );
+    }
+  
 
   return (
     <tr>

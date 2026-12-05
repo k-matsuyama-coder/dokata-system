@@ -3,14 +3,29 @@
 import { fetchAllRows } from "@/lib/fetchAllRows";
 
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import BackButton from "@/app/components/BackButton";
 import { hasRole } from "@/app/types/auth";
 import { useAppRefresh } from "@/app/hooks/useAppRefresh";
 import { withTimeout } from "@/lib/withTimeout";
 
+import AdminReportList from "./AdminReportList";
+import styles from "./ReportAdmin.module.css";
+import ReportSearchModal from "@/app/(system)/reports/ReportSearchModal";
+import { EMPTY_REPORT_SEARCH, hasReportSearch, matchesReportSearch, type ReportSearchFilters } from "@/lib/reportSearch";
+
+
 type Report = {
+  shift_type: string | null;
+  contractor_name: string | null;
+  work_description: string | null;
+  members: string | null;
+  driver_name: string | null;
+  operator_name: string | null;
+  heavy_equipment: string | null;
+  note: string | null;
+  member_details: unknown;
   id: string;
   report_date: string;
   worker_name: string;
@@ -19,6 +34,11 @@ type Report = {
 
 export default function ReportsAdminPage() {
   const [reports, setReports] = useState<Report[]>([]);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [filters, setFilters] = useState<ReportSearchFilters>({ ...EMPTY_REPORT_SEARCH });
+  const filteredReports = useMemo(() => reports.filter(report => matchesReportSearch(report, filters)), [reports, filters]);
+  const searching = hasReportSearch(filters);
+
   const [organizationId, setOrganizationId] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Report | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -138,7 +158,7 @@ const loadedOrganizationRef = useRef("");
   
       const { data, error } = await fetchAllRows((pageFrom, pageTo) => supabase
         .from("daily_reports")
-        .select("id, report_date, worker_name, site_name")
+        .select("id, report_date, worker_name, site_name, shift_type, contractor_name, work_description, members, driver_name, operator_name, heavy_equipment, note, member_details")
         .eq("organization_id", currentOrganizationId)
         .order("report_date", { ascending: false })
         .abortSignal(controller.signal)
@@ -252,10 +272,22 @@ setIsDeleting(true);
   };
 
   return (
-    <div style={{ maxWidth: 800, margin: "0 auto", padding: 16 }}>
+    <div className={styles.page}>
       <BackButton />
 
-      <h1>日報管理</h1>
+      <div className={styles.toolbar}>
+        <div><h1>日報管理</h1><p>日付・報告者・現場名から日報を確認できます。</p></div>
+        <button type="button" className={styles.searchButton} disabled={isDeleting} onClick={() => setSearchOpen(true)}>日報を検索</button>
+      </div>
+
+      {searchOpen && <ReportSearchModal
+        filters={filters}
+        reports={reports}
+        loading={loading}
+        onClose={() => setSearchOpen(false)}
+        onApply={next => { setFilters(next); setSearchOpen(false); }}
+      />}
+
 
       <dialog
         ref={deleteDialogRef}
@@ -345,8 +377,9 @@ setIsDeleting(true);
       </dialog>
 
       {/* 🔥 CSV一括登録 */}
-      <div style={{ marginBottom: 20 }}>
-        <p style={{ fontWeight: "bold" }}>CSV一括登録</p>
+      <details className={styles.csvPanel}>
+        <summary>CSV一括登録</summary>
+        <div className={styles.csvBody}>
 
         <button
   onClick={() => {
@@ -481,12 +514,22 @@ if (!currentOrganizationId) {
             alert("CSV登録完了");
 setRetryCount((count) => count + 1);
           }}
-        />
-      </div>
-
-      {/* 日報一覧 */}
+          />
+          </div>
+        </details>
+  
+        {/* 日報一覧 */}
       <div>
-        <h2>日報一覧</h2>
+      <div className={styles.listHeading}>
+          <h2>日報一覧</h2>
+          {!loading && !loadError && <span className={styles.count} role="status">{searching ? `${reports.length}件中 ${filteredReports.length}件を表示` : `${reports.length}件の日報`}</span>}
+        </div>
+        {searching && <div className={styles.conditions}>
+          {filters.keyword && <span>キーワード：{filters.keyword}</span>}
+          {filters.from && <span>日付：{filters.from.replaceAll("-", "/")}</span>}
+          <button type="button" className={styles.resetButton} onClick={() => setFilters({ ...EMPTY_REPORT_SEARCH })}>検索を解除</button>
+        </div>}
+
 
         {loadError && (
   <div
@@ -520,66 +563,20 @@ setRetryCount((count) => count + 1);
   </p>
 )}
 
-{reports.length === 0 ? (
-  !loading && !loadError ? <p>データなし</p> : null
-) : (
-          <div style={{ display: "grid", gap: 10 }}>
-            {reports.map((r) => (
-              <div
-                key={r.id}
-                style={{
-                  border: "1px solid #ddd",
-                  padding: 12,
-                  borderRadius: 8,
-                }}
-              >
-                <p style={{ margin: 0 }}>{r.report_date}</p>
-                <p style={{ margin: 0 }}>{r.worker_name}</p>
-                <p style={{ margin: 0 }}>{r.site_name}</p>
-
-                <a
-  href={`/reports/${r.id}/edit`}
-  style={{
-    display: "inline-block",
-    marginTop: 8,
-    textDecoration: "none",
-    backgroundColor: "#111",
-    color: "#fff",
-    padding: "8px 12px",
-    borderRadius: 8,
-    fontSize: 14,
-    fontWeight: 600,
-  }}
->
-  編集
-</a>
-
-<button
-  type="button"
-  disabled={!organizationId || isDeleting}
-  onClick={() => {
-    setDeleteTarget(r);
-    setDeleteError("");
-    deleteDialogRef.current?.showModal();
-  }}
-  style={{
-    marginLeft: 8,
-    padding: "8px 12px",
-    borderRadius: 8,
-    border: "1px solid #dc2626",
-    backgroundColor: "#fff",
-    color: "#dc2626",
-    fontSize: 14,
-    fontWeight: 600,
-    cursor: "pointer",
-  }}
->
-  削除
-</button>
-              </div>
-            ))}
-          </div>
-        )}
+{filteredReports.length > 0 ? (
+          <AdminReportList
+            reports={filteredReports}
+            canDelete={Boolean(organizationId)}
+            isDeleting={isDeleting}
+            onDelete={report => {
+              setDeleteTarget(report);
+              setDeleteError("");
+              deleteDialogRef.current?.showModal();
+            }}
+          />
+        ) : !loading && !loadError ? (
+          <div className={styles.empty}>{searching ? "条件に合う日報が見つかりませんでした。" : "日報はまだ登録されていません。"}</div>
+        ) : null}
       </div>
     </div>
   );
