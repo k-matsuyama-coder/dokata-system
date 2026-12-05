@@ -5,8 +5,10 @@ import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import BackButton from "@/app/components/BackButton";
 import { hasRole } from "@/app/types/auth";
+import ReportPhotoGallery from "@/app/components/reports/ReportPhotoGallery";
 
 type ReportDetail = {
+  organization_id: string;
   id: string;
   report_date: string;
   site_name: string | null;
@@ -184,6 +186,11 @@ let query = supabase
         <p>軽油: {report.fuel_diesel ?? 0}L</p>
 
         <p>備考: {report.note || "-"}</p>
+
+        <ReportPhotoGallery
+  reportId={String(report.id)}
+  organizationId={report.organization_id}
+/>
 
         <div style={{ marginTop: 12 }}>
           <a

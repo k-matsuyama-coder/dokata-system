@@ -7,6 +7,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import ReportForm from "@/app/components/reports/ReportForm";
+import ReportPhotoPicker from "@/app/components/reports/ReportPhotoPicker";
+import {
+  saveReportPhotos,
+  type PreparedReportPhoto,
+} from "@/lib/reportPhotos";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
@@ -67,6 +72,29 @@ const [initialError, setInitialError] = useState("");
 const [draftSaveError, setDraftSaveError] = useState("");
 const [draftSaved, setDraftSaved] = useState(false);
 const [submitted, setSubmitted] = useState(false);
+
+const [photos, setPhotos] = useState<PreparedReportPhoto[]>([]);
+const [photoPreparing, setPhotoPreparing] = useState(false);
+const [photoReport, setPhotoReport] = useState<{
+  reportId: string;
+  organizationId: string;
+  userId: string;
+} | null>(null);
+const [photoSaving, setPhotoSaving] = useState(false);
+const [photoProgress, setPhotoProgress] = useState("");
+const [photoSaveError, setPhotoSaveError] = useState("");
+const photoSaveLock = useRef(false);
+
+useEffect(() => {
+  if (submitted || (photos.length === 0 && !photoPreparing)) return;
+  const warn = (event: BeforeUnloadEvent) => {
+    event.preventDefault();
+    event.returnValue = "";
+  };
+  window.addEventListener("beforeunload", warn);
+  return () => window.removeEventListener("beforeunload", warn);
+}, [photos.length, photoPreparing, submitted]);
+
 
 const draftStoppedRef = useRef(false);
 const lastDraftJsonRef = useRef<string | null>(null);
@@ -388,7 +416,65 @@ if (assignmentIdParam && dateParam) {
     }
   }, [draftKey, draftReady, draftJson]);
 
+  const finishReportRegistration = () => {
+    // 日報とメンバーの保存が両方成功してから削除する
+draftStoppedRef.current = true;
+setSubmitted(true);
+
+try {
+removeReportDraft(draftKey);
+} catch (error) {
+console.error("登録済み下書きの削除失敗:", error);
+toast.error(
+  "日報は登録済みですが、端末の下書きを削除できませんでした。",
+  { duration: 6000 }
+);
+}
+
+    toast.success("日報を登録しました", {
+      duration: 1200,
+    });
+    
+    setTimeout(() => {
+      router.replace("/home");
+    }, 900);
+};
+
+const completePhotoUpload = async (context: {
+  reportId: string;
+  organizationId: string;
+  userId: string;
+}) => {
+  if (photoSaveLock.current) return;
+  photoSaveLock.current = true;
+  setPhotoSaving(true);
+  setPhotoSaveError("");
+  try {
+    await saveReportPhotos(
+      context.reportId,
+      context.organizationId,
+      context.userId,
+      photos,
+      (saved, total) => setPhotoProgress(`${saved}/${total}枚保存済み`)
+    );
+    finishReportRegistration();
+  } catch (error) {
+    setPhotoSaveError(
+      error instanceof Error ? error.message : "写真を保存できませんでした。"
+    );
+  } finally {
+    photoSaveLock.current = false;
+    setPhotoSaving(false);
+  }
+};
+
+
+
   const handleSubmit = async () => {
+    if (photoPreparing) {
+      alert("写真を準備しています。完了してから保存してください。");
+      return;
+    }
     if (!draftReady || draftStoppedRef.current) return;
     console.log({
       employeeName,
@@ -524,27 +610,16 @@ if (membersError) {
   return;
       }
 
-      // 日報とメンバーの保存が両方成功してから削除する
-draftStoppedRef.current = true;
-setSubmitted(true);
+      const photoContext = {
+        reportId: String(reportData.id),
+        organizationId: currentOrganizationId,
+        userId: user.id,
+      };
 
-try {
-  removeReportDraft(draftKey);
-} catch (error) {
-  console.error("登録済み下書きの削除失敗:", error);
-  toast.error(
-    "日報は登録済みですが、端末の下書きを削除できませんでした。",
-    { duration: 6000 }
-  );
-}
+      draftStoppedRef.current = true;
+      setPhotoReport(photoContext);
 
-      toast.success("日報を登録しました", {
-        duration: 1200,
-      });
-      
-      setTimeout(() => {
-        router.replace("/home");
-      }, 900);
+      await completePhotoUpload(photoContext);
     };
 
     if (submitted) {
@@ -552,6 +627,51 @@ try {
         <div style={{ padding: 24 }}>
           <p role="status">日報を登録しました。</p>
           <Link href="/home">ホームへ戻る</Link>
+        </div>
+      );
+    }
+
+    if (photoReport) {
+      return (
+        <div style={{ maxWidth: 680, margin: "0 auto", padding: 24 }}>
+          <h2>施工写真の保存</h2>
+    
+          <p>日報本文は保存済みです。</p>
+    
+          <p role="status">
+            {photoSaving
+              ? "写真を送信しています…"
+              : "写真の保存が完了していません。"}
+            {" "}
+            {photoProgress}
+          </p>
+    
+          {photoSaveError && (
+            <p role="alert" style={{ color: "#b91c1c" }}>
+              {photoSaveError}
+            </p>
+          )}
+    
+          <p>
+            この画面を閉じずに再試行してください。
+            日報本文は重複登録しません。
+          </p>
+    
+          <button
+            type="button"
+            disabled={photoSaving}
+            onClick={() => void completePhotoUpload(photoReport)}
+            style={{
+              padding: "12px 18px",
+              borderRadius: 8,
+              background: "#111",
+              color: "#fff",
+            }}
+          >
+            {photoSaving
+              ? "写真を保存中…"
+              : "写真の保存を再試行"}
+          </button>
         </div>
       );
     }
@@ -601,6 +721,14 @@ try {
 ) : null}
     
         <ReportForm
+        photoSection={(disabled) => (
+          <ReportPhotoPicker
+            photos={photos}
+            onChange={setPhotos}
+            onPreparingChange={setPhotoPreparing}
+            disabled={disabled}
+          />
+        )}
         reportDate={reportDate}
         setReportDate={setReportDate}
         contractorName={contractorName}

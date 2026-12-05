@@ -25,6 +25,7 @@ type MemberEntry = {
 };
 
 type ReportFormProps = {
+  photoSection?: (disabled: boolean) => import("react").ReactNode;
   reportDate: string;
   setReportDate: (value: string) => void;
   site: string;
@@ -433,6 +434,8 @@ const { contractors, sites } = useReportMasterData({
   editingLaborName={editingLaborName}
   setEditingLaborName={setEditingLaborName}
 />
+
+{props.photoSection?.(isSubmitting)}
 
 <ReportNoteSection
   sectionStyle={sectionStyle}

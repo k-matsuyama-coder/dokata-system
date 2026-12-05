@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import BackButton from "@/app/components/BackButton";
 import { hasRole } from "@/app/types/auth";
 import { getJapanDate } from "@/lib/japanDate";
+import ReportPhotosButton from "@/app/components/reports/ReportPhotosButton";
 
 type Report = {
   id: string;
@@ -880,6 +881,11 @@ width: "100%",
 
   <td style={tdStyle}>
     {report.work_description || "-"}
+    
+    <ReportPhotosButton
+  reportId={String(report.id)}
+  organizationId={report.organization_id}
+/>
   </td>
 
   <td style={tdStyle}>
