@@ -37,6 +37,7 @@ type PublicAssignmentRow = {
 };
 
 type PublicAssignmentsDay = {
+  event_text?: string;
   date: string;
   label: string;
   assignments: PublicAssignmentRow[];
@@ -953,6 +954,43 @@ function BoardTable({
         </thead>
 
         <tbody>
+        <tr>
+            <td
+              style={{
+                ...stickySiteBodyStyle,
+                minWidth: siteColumnWidth,
+                width: siteColumnWidth,
+                background: "#fef3c7",
+                borderBottom: "1px solid #fde68a",
+                textAlign: "center",
+                fontWeight: 800,
+                color: "#713f12",
+              }}
+            >
+              行事
+            </td>
+
+            {days.map((day) => (
+              <td
+                key={`event-${day.date}`}
+                style={{
+                  ...boardBodyCellStyle,
+                  minWidth: dayColumnWidth,
+                  maxWidth: dayColumnWidth,
+                  width: dayColumnWidth,
+                  background: "#fffbeb",
+                  borderBottom: "1px solid #fde68a",
+                  color: "#713f12",
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                  textAlign: "center",
+                  fontSize: isMobile ? 11 : 13,
+                }}
+              >
+                {day.event_text || "—"}
+              </td>
+            ))}
+          </tr>
           {rows.length === 0 ? (
             <tr>
               <td colSpan={1 + days.length} style={emptyBoardCellStyle}>

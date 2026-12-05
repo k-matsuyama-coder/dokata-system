@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import AssignmentEvents from "@/app/components/AssignmentEvents";
 import DetailPreview from "./DetailPreview";
 import type { AssignmentFile } from "../hooks/useAssignmentViewData";
 import { getDateAccentColors } from "@/app/(system)/admin/assignments/month/utils/dateColors";
@@ -161,6 +162,11 @@ export default function AssignmentViewTable({
         </thead>
 
         <tbody>
+        <AssignmentEvents
+            days={displayDates}
+            leadingColumns={1}
+            readOnly
+          />
           {groupedVisibleAssignments.length === 0 && (
             <tr>
               <td colSpan={1 + displayDates.length} style={emptyBoardCellStyle}>

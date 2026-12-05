@@ -86,6 +86,7 @@ type PublicAssignmentRow = {
 };
 
 type PublicAssignmentsDay = {
+  event_text: string;
   date: string;
   label: string;
   assignments: PublicAssignmentRow[];
@@ -308,6 +309,7 @@ export async function GET(
       { data: members, error: membersError },
       { data: dailyInfos, error: dailyInfosError },
       { data: files, error: filesError },
+      { data: dateMemos, error: dateMemosError },
     ] = await Promise.all([
       fetchAllRows((pageFrom, pageTo) => supabase
         .from("assignments")
@@ -336,15 +338,23 @@ export async function GET(
         .returns<AssignmentDailyInfoRow[]>()
 .order("id", { ascending: true }).range(pageFrom, pageTo)),
 
-        fetchAllRows((pageFrom, pageTo) => supabase
-        .from("assignment_files")
+fetchAllRows((pageFrom, pageTo) => supabase
+.from("assignment_files")
 .select("id, assignment_id, file_name, file_path")
-        .eq("organization_id", publicLink.organization_id)
-        .returns<AssignmentFileRow[]>()
+.eq("organization_id", publicLink.organization_id)
+.returns<AssignmentFileRow[]>()
 .order("id", { ascending: true }).range(pageFrom, pageTo)),
+
+fetchAllRows((pageFrom, pageTo) => supabase
+.from("assignment_date_memos")
+.select("work_date, event_text")
+.eq("organization_id", publicLink.organization_id)
+.in("work_date", targetDates)
+.order("work_date", { ascending: true })
+.range(pageFrom, pageTo)),
     ]);
 
-    if (assignmentsError || membersError || dailyInfosError || filesError) {
+    if (assignmentsError || membersError || dailyInfosError || filesError || dateMemosError) {
       return NextResponse.json(
         {
           ok: false,
@@ -353,6 +363,7 @@ export async function GET(
   membersError?.message ??
   dailyInfosError?.message ??
   filesError?.message ??
+  dateMemosError?.message ??
   "公開ページ用データの取得に失敗しました",
         },
         { status: 500 }
@@ -408,8 +419,16 @@ for (const file of assignmentFiles) {
   filesByAssignmentId.set(file.assignment_id, list);
 }
 
-    const days: PublicAssignmentsDay[] = targetDates.map((date, index) => ({
-      date,
+const eventsByDate = new Map(
+  (dateMemos ?? []).map((memo) => [
+    memo.work_date,
+    memo.event_text ?? "",
+  ])
+);
+
+const days: PublicAssignmentsDay[] = targetDates.map((date, index) => ({
+  event_text: eventsByDate.get(date) ?? "",
+  date,
       label: buildDayLabel(date, index, publicLink.view_mode ?? "next3days"),
       assignments: buildAssignmentsForDate(
         date,

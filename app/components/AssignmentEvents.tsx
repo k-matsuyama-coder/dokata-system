@@ -11,6 +11,7 @@ type Props = {
   leadingColumns?: number;
   layout?: "table" | "cards";
   compact?: boolean;
+  readOnly?: boolean;
 };
 
 export default function AssignmentEvents({
@@ -18,6 +19,7 @@ export default function AssignmentEvents({
   leadingColumns = 1,
   layout = "table",
   compact = false,
+  readOnly = false,
 }: Props) {
   const [organizationId, setOrganizationId] = useState<string | null>(null);
   const refreshVersion = useAppRefresh();
@@ -92,7 +94,7 @@ export default function AssignmentEvents({
   }, [firstDate, lastDate, refreshVersion, retry]);
 
   const save = async () => {
-    if (!editor || !organizationId || savingRef.current) return;
+    if (readOnly || !editor || !organizationId || savingRef.current) return;
     const saveScope = scope;
     const { date, text } = editor;
     savingRef.current = true;
@@ -125,7 +127,21 @@ export default function AssignmentEvents({
     }
   };
 
-  const eventButton = (date: string) => (
+  const eventButton = (date: string) => readOnly ? (
+    <div
+      style={{
+        minHeight: 44,
+        padding: "6px 8px",
+        boxSizing: "border-box",
+        color: "#713f12",
+        whiteSpace: "pre-wrap",
+        overflowWrap: "anywhere",
+        textAlign: "center",
+      }}
+    >
+      {loading ? "…" : loadError ? "取得失敗" : events[date] || "—"}
+    </div>
+  ) : (
     <button
       type="button"
       disabled={loading || Boolean(loadError) || saving}
