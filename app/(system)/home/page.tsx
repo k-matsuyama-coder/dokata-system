@@ -10,7 +10,12 @@ import { hasRole } from "@/app/types/auth";
 import ExpenseMenuLink from "@/app/components/ExpenseMenuLink";
 import { useAppRefresh } from "@/app/hooks/useAppRefresh";
 import { withTimeout } from "@/lib/withTimeout";
-import { fetchOperatorCounts } from "@/lib/operatorCounts";
+import HomeWorkSummary from "@/app/components/HomeWorkSummary";
+import {
+  buildHomeWorkDetails,
+  fetchHomeOperatorReports,
+  type HomeWorkDetails,
+} from "@/lib/homeWorkDetails";
 
 type ReportRow = {
   id: string;
@@ -81,6 +86,7 @@ const [dayOvertime, setDayOvertime] = useState(0);
 const [nightOvertime, setNightOvertime] = useState(0);
 const [totalVehicleCount, setTotalVehicleCount] = useState(0);
 const [operatorCount, setOperatorCount] = useState(0);
+const [workDetails, setWorkDetails] = useState<HomeWorkDetails | null>(null);
 const [licenseName, setLicenseName] = useState("");
 const [licenseExpiryDate, setLicenseExpiryDate] = useState("");
 const [licenseStatus, setLicenseStatus] = useState<"expired" | "warning" | "ok" | "">("");
@@ -156,6 +162,8 @@ useEffect(() => {
   setAdminSummaryError(false);
   setLicenseLoadError(false);
   setWorkSummaryError(false);
+  setWorkSummaryLoading(true);
+  setWorkDetails(null);
 
   const fetchHomeData = async () => {
     const {
@@ -511,7 +519,7 @@ void (async () => {
   try {
     const today = new Date();
 
-    const [monthlyResult, operatorCounts] = await runTimedQuery(
+    const [monthlyResult, operatorReports] = await runTimedQuery(
       (signal) =>
         Promise.all([
           fetchAllRows((pageFrom, pageTo) =>
@@ -537,7 +545,7 @@ void (async () => {
               .order("id", { ascending: true })
               .range(pageFrom, pageTo)
           ),
-          fetchOperatorCounts(
+          fetchHomeOperatorReports(
             currentOrganizationId,
             todayString.slice(0, 7),
             signal,
@@ -629,7 +637,16 @@ const driverReportIds = new Set(
 );
 
 setTotalVehicleCount(driverReportIds.size);
-setOperatorCount(operatorCounts.get(employee.name.trim()) ?? 0);
+const details = buildHomeWorkDetails(
+  currentMonthMembers,
+  reportRows,
+  operatorReports,
+  employee.name,
+  todayString
+);
+
+setOperatorCount(details.totals.operatorCount);
+setWorkDetails(details);
 
 } catch (error) {
   if (active) {
@@ -860,112 +877,20 @@ const totalOvertimeSum = dayOvertime + nightOvertime;
   </a>
 </div>
   
-      <div
-  style={{
-    display: "grid",
-    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-    gap: 12,
-    marginBottom: 20,
-  }}
->
-  <div
-    style={{
-      backgroundColor: "#fff",
-      borderRadius: 16,
-      padding: 16,
-      border: "1px solid #e5e5e5",
-      boxShadow: "0 4px 12px rgba(0,0,0,0.04)",
-    }}
-  >
-    <p style={{ margin: 0, fontSize: 14, color: "#666" }}>稼働</p>
-    <p style={{ margin: "8px 0 0 0", fontWeight: 800, fontSize: 18 }}>
-  {workSummaryLoading
-    ? "取得中..."
-    : workSummaryError
-      ? "取得失敗"
-      : `合計 ${totalDays}日`}
-</p>
-
-{!workSummaryLoading && !workSummaryError && (
-  <p style={{ margin: "4px 0 0 0", fontSize: 13, color: "#666" }}>
-    昼 {dayCount} / 夜 {nightCount}
-  </p>
-)}
-  </div>
-
-  <div
-    style={{
-      backgroundColor: "#fff",
-      borderRadius: 16,
-      padding: 16,
-      border: "1px solid #e5e5e5",
-      boxShadow: "0 4px 12px rgba(0,0,0,0.04)",
-    }}
-  >
-    <p style={{ margin: 0, fontSize: 14, color: "#666" }}>残業</p>
-    <p style={{ margin: "8px 0 0 0", fontWeight: 800, fontSize: 18 }}>
-  {workSummaryLoading
-    ? "取得中..."
-    : workSummaryError
-      ? "取得失敗"
-      : `合計 ${totalOvertimeSum}h`}
-</p>
-
-{!workSummaryLoading && !workSummaryError && (
-  <p style={{ margin: "4px 0 0 0", fontSize: 13, color: "#666" }}>
-    昼 {dayOvertime}h / 夜 {nightOvertime}h
-  </p>
-)}
-  </div>
-
-  <div
-    style={{
-      backgroundColor: "#fff",
-      borderRadius: 16,
-      padding: 16,
-      border: "1px solid #e5e5e5",
-      boxShadow: "0 4px 12px rgba(0,0,0,0.04)",
-    }}
-  >
-    <p style={{ margin: 0, fontSize: 14, color: "#666" }}>運転回数</p>
-    <p style={{ margin: "8px 0 0 0", fontWeight: 800, fontSize: 24 }}>
-  {workSummaryLoading
-    ? "取得中..."
-    : workSummaryError
-      ? "取得失敗"
-      : `${totalVehicleCount}回`}
-</p>
-  </div>
-
-  <div
-    style={{
-      backgroundColor: "#fff",
-      borderRadius: 16,
-      padding: 16,
-      border: "1px solid #e5e5e5",
-      boxShadow: "0 4px 12px rgba(0,0,0,0.04)",
-    }}
-  >
-    <p style={{ margin: 0, fontSize: 14, color: "#666" }}>
-      今月のオペレーター回数
-    </p>
-
-    <p
-      style={{
-        margin: "8px 0 0 0",
-        fontWeight: 800,
-        fontSize: 24,
-      }}
-    >
-      {workSummaryLoading
-        ? "取得中..."
-        : workSummaryError
-          ? "取得失敗"
-          : `${operatorCount}回`}
-    </p>
-  </div>
-</div>
-  
+<HomeWorkSummary
+        loading={workSummaryLoading}
+        error={workSummaryError}
+        details={workDetails}
+        totalDays={totalDays}
+        totalOvertimeSum={totalOvertimeSum}
+        dayCount={dayCount}
+        nightCount={nightCount}
+        dayOvertime={dayOvertime}
+        nightOvertime={nightOvertime}
+        driverCount={totalVehicleCount}
+        operatorCount={operatorCount}
+      />
+      
 {!impersonating && (
         <div
           style={{
