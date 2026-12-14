@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { createSignedUrlMap } from "@/lib/storageSignedUrls";
 import { hasRole } from "../../../types/auth";
 import BackButton from "@/app/components/BackButton";
+import { getJapanDate } from "@/lib/japanDate";
 
 type Item = {
 id: string;
@@ -135,7 +136,7 @@ if (!currentOrganizationId) {
       .from("item_requests")
       .select("*")
       .eq("organization_id", currentOrganizationId)
-      .in("status", ["pending", "return_requested"])
+      .in("status", ["pending", "approved", "return_requested"])
       .order("created_at", { ascending: false })
 .order("id", { ascending: true }).range(pageFrom, pageTo));
   
@@ -819,6 +820,13 @@ if (!currentOrganizationId) {
       }}
     >
       <div>
+        物品：{
+          items.find(item => item.id === request.item_id)?.item_name
+          || "物品名未取得"
+        }
+      </div>
+
+      <div>
         使用者：{request.user_name}
       </div>
 
@@ -832,8 +840,28 @@ if (!currentOrganizationId) {
       </div>
 
       <div>
-        状態：{request.status}
+      状態：{
+          request.status === "pending"
+            ? "使用申請中"
+            : request.status === "approved"
+              ? "貸出中"
+              : "返却確認待ち"
+        }
       </div>
+
+      {request.status === "approved" &&
+  request.return_due_date &&
+  request.return_due_date < getJapanDate() && (
+    <p
+      style={{
+        color: "#b91c1c",
+        fontSize: 13,
+        fontWeight: 700,
+      }}
+    >
+      返却予定日を過ぎています
+    </p>
+  )}
 
       {request.return_photo_url && (
         <a

@@ -9,6 +9,7 @@ import { createSignedUrlMap } from "@/lib/storageSignedUrls";
 import { hasRole } from "@/app/types/auth";
 import BackButton from "@/app/components/BackButton";
 import { sendPushNotification } from "@/lib/sendPushNotification";
+import { getJapanDate } from "@/lib/japanDate";
 
 type ItemRequest = {
   id: string;
@@ -93,7 +94,7 @@ if (!currentOrganizationId) {
         )
       `)
       .eq("organization_id", currentOrganizationId)
-      .in("status", ["pending", "return_requested"])
+      .in("status", ["pending", "approved", "return_requested"])
       .order("created_at", { ascending: false })
 .order("id", { ascending: true }).range(pageFrom, pageTo));
 
@@ -361,8 +362,24 @@ if (!currentOrganizationId) {
               状態：
               {request.status === "pending"
                 ? "使用申請中"
-                : "返却確認待ち"}
+                : request.status === "approved"
+                  ? "貸出中"
+                  : "返却確認待ち"}
             </div>
+
+            {request.status === "approved" &&
+  request.return_due_date &&
+  request.return_due_date < getJapanDate() && (
+    <p
+      style={{
+        color: "#b91c1c",
+        fontSize: 13,
+        fontWeight: 700,
+      }}
+    >
+      返却予定日を過ぎています
+    </p>
+  )}
 
             {request.return_photo_url && (
               <a
