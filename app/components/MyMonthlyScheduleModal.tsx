@@ -3,7 +3,7 @@
 import { fetchAllRows } from "@/lib/fetchAllRows";
 
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   createSignedUrlMap,
@@ -76,6 +76,28 @@ export default function MyMonthlyScheduleModal({
   const [month, setMonth] = useState(() => getJapanMonth());
   const isAdmin = role === "admin";
   const [eventsByDate, setEventsByDate] = useState<Record<string, string>>({});
+  const [selectedEvent, setSelectedEvent] = useState<{ date: string; text: string } | null>(null);
+  const eventDialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    setSelectedEvent(null);
+  }, [open, month, organizationId, isAdmin]);
+
+  useEffect(() => {
+    if (!selectedEvent || !open || !isAdmin) return;
+    const dialog = eventDialogRef.current;
+    if (!dialog) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    dialog.showModal();
+    document.body.style.overflow = "hidden";
+    return () => {
+      dialog.close();
+      document.body.style.overflow = overflow;
+      previous?.focus();
+    };
+  }, [selectedEvent, open, isAdmin]);
+
 const [eventsLoading, setEventsLoading] = useState(false);
 const [eventsError, setEventsError] = useState("");
 const [employees, setEmployees] = useState<
@@ -536,10 +558,17 @@ opacity: isCurrentMonth ? 1 : 0.7,
                 </div>
 
                 <div style={{ display: "grid", gap: 4 }}>
-  {isAdmin && eventsByDate[date]?.trim() && (
-    <div
+                {isAdmin && eventsByDate[date]?.trim() && (
+    <button
+      type="button"
+      onClick={() => setSelectedEvent({ date, text: eventsByDate[date] })}
+      aria-label={`${date}の行事の詳細を表示`}
       style={{
-        padding: "5px 4px",
+        display: "block",
+        width: "100%",
+        minWidth: 0,
+        padding: "5px 2px",
+        boxSizing: "border-box",
         borderRadius: 6,
         backgroundColor: "#fef3c7",
         border: "1px solid #fcd34d",
@@ -547,14 +576,15 @@ opacity: isCurrentMonth ? 1 : 0.7,
         fontSize: 11,
         fontWeight: 700,
         lineHeight: 1.4,
-        whiteSpace: "pre-wrap",
-        overflowWrap: "anywhere",
+        whiteSpace: "nowrap",
+        textAlign: "center",
+        cursor: "pointer",
       }}
     >
-      <div style={{ fontSize: 9, marginBottom: 2 }}>行事</div>
-      {eventsByDate[date]}
-    </div>
+      行事
+    </button>
   )}
+
 
   {schedules.map((assignment) => (
                     <div
@@ -612,6 +642,28 @@ opacity: isCurrentMonth ? 1 : 0.7,
             );
           })}
         </div>
+
+        {selectedEvent && isAdmin && (
+          <dialog
+            ref={eventDialogRef}
+            aria-labelledby="calendar-event-title"
+            onCancel={event => { event.preventDefault(); setSelectedEvent(null); }}
+            onClick={event => {
+              event.stopPropagation();
+              if (event.target !== event.currentTarget) return;
+              const box = event.currentTarget.getBoundingClientRect();
+              if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) setSelectedEvent(null);
+            }}
+            style={{ width: "calc(100vw - 32px)", maxWidth: 420, maxHeight: "80dvh", margin: "auto", padding: 20, boxSizing: "border-box", border: "1px solid #fde68a", borderRadius: 16, background: "#fff", color: "#111", overflowY: "auto", boxShadow: "0 20px 60px rgba(0,0,0,.25)" }}
+          >
+            <h3 id="calendar-event-title" style={{ margin: "0 0 8px", fontSize: 18, fontWeight: 700 }}>行事の詳細</h3>
+            <p style={{ margin: "0 0 16px", color: "#64748b", fontSize: 13 }}>{selectedEvent.date.replaceAll("-", "/")}</p>
+            <div style={{ padding: 14, borderRadius: 10, background: "#fffbeb", color: "#713f12", fontSize: 14, lineHeight: 1.8, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{selectedEvent.text}</div>
+            <button autoFocus type="button" onClick={() => setSelectedEvent(null)} style={{ display: "block", marginTop: 18, marginLeft: "auto", border: 0, borderRadius: 8, background: "#172d47", color: "#fff", padding: "10px 20px", fontSize: 14, cursor: "pointer" }}>閉じる</button>
+          </dialog>
+        )}
+
+
 
         {selectedSchedule && (
           <div
