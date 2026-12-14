@@ -8,6 +8,7 @@ const menus = [
     { title: "ダッシュボード", href: "/super-admin" },
     { title: "会社管理", href: "/super-admin/organizations" },
     { title: "契約管理", href: "/super-admin/contracts" },
+    { title: "お問い合わせ", href: "/super-admin/inquiries" },    
     { title: "全ユーザー", href: "/super-admin/users" },
     { title: "Super Admin管理", href: "/super-admin/super-admin-users" },
   ];

@@ -555,6 +555,8 @@ export default function NavBar() {
             left: menuOpen ? 0 : -260,
             width: 250,
             height: "100vh",
+            overflowY: "auto",
+            boxSizing: "border-box",            
             backgroundColor: "#fff",
             borderRight: "1px solid #ddd",
             padding: 20,
@@ -706,6 +708,44 @@ export default function NavBar() {
             </a>
           )}
 
+          <div
+            style={{
+              marginTop: "auto",
+              paddingTop: 32,
+              borderTop: "1px solid #eee",
+              display: "flex",
+              flexDirection: "column",
+              gap: 16,
+              flexShrink: 0,
+            }}
+          >
+
+          <Link
+            href="/faq"
+            onClick={() => setMenuOpen(false)}
+            className="nav-link"
+            style={{
+              color: pathname === "/faq" ? "#0070f3" : "#333",
+              fontWeight: pathname === "/faq" ? 700 : 500,
+            }}
+          >
+            {language === "en" ? "FAQ" : "よくある質問"}
+          </Link>
+
+          <Link
+            href="/contact"
+            onClick={() => setMenuOpen(false)}
+            className="nav-link"
+            style={{
+              color: pathname === "/contact" ? "#0070f3" : "#333",
+              fontWeight: pathname === "/contact" ? 700 : 500,
+            }}
+          >
+            {language === "en"
+              ? "Contact support"
+              : "お問い合わせ"}
+          </Link>
+
           <button
             onClick={handleLogout}
             style={{
@@ -719,7 +759,8 @@ export default function NavBar() {
             }}
           >
             {t("navbar.logout")}
-          </button>
+          </button>          
+          </div>
         </div>
       </>
 

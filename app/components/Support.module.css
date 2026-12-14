@@ -1,0 +1,176 @@
+.page {
+  max-width: 920px;
+  margin: 24px auto;
+  padding: 8px;
+  color: #172033;
+}
+
+.header {
+  margin-bottom: 24px;
+}
+
+.header h1 {
+  margin: 12px 0 8px;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.header p,
+.muted {
+  color: #64748b;
+  font-size: 14px;
+}
+
+.card {
+  padding: 22px;
+  margin: 14px 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.card h2 {
+  margin: 0 0 16px;
+  font-size: 19px;
+  font-weight: 750;
+}
+
+.field {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fff;
+  color: #172033;
+  font: inherit;
+  font-size: 16px;
+  box-sizing: border-box;
+}
+
+textarea.input {
+  min-height: 150px;
+  resize: vertical;
+}
+
+.row {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.button {
+  min-height: 44px;
+  border-radius: 9px;
+  padding: 10px 16px;
+  background: #111827;
+  color: white;
+  border: 1px solid #111827;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.secondary {
+  background: white;
+  color: #172033;
+  border-color: #cbd5e1;
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.error {
+  color: #b91c1c;
+  background: #fef2f2;
+  padding: 12px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.success {
+  color: #166534;
+  background: #f0fdf4;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #fff7d6;
+  color: #854d0e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.resolved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+  margin: 12px 0;
+}
+
+.reply {
+  padding: 14px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  margin-top: 16px;
+}
+
+.faq {
+  border-bottom: 1px solid #e2e8f0;
+  padding: 16px 0;
+}
+
+.faq:last-child {
+  border-bottom: 0;
+}
+
+.faq summary {
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 1.7;
+}
+
+.link {
+  color: #2563eb;
+  text-decoration: underline;
+}
+
+:where(.button, .input, .faq summary, .link):focus-visible {
+  outline: 3px solid #60a5fa;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .page {
+    margin: 12px auto;
+    padding: 0;
+  }
+
+  .card {
+    padding: 16px;
+  }
+
+  .header h1 {
+    font-size: 23px;
+  }
+}
